@@ -331,6 +331,76 @@ def api_predict():
 
 
 # =============================================================================
+# Dataset Statistics Functions
+# =============================================================================
+
+def load_dataset_stats():
+    """
+    Load and calculate statistics from the dataset.
+    """
+    try:
+        # Load dataset from parent directory
+        dataset_path = os.path.join(BASE_DIR, '..', 'Metro_Interstate_Traffic_Volume.csv')
+        df = pd.read_csv(dataset_path)
+        
+        # Parse datetime
+        df['date_time'] = pd.to_datetime(df['date_time'])
+        df['hour'] = df['date_time'].dt.hour
+        df['dayofweek'] = df['date_time'].dt.dayofweek
+        df['month'] = df['date_time'].dt.month
+        
+        # Basic statistics
+        stats = {
+            'total_records': len(df),
+            'min_volume': int(df['traffic_volume'].min()),
+            'max_volume': int(df['traffic_volume'].max()),
+            'mean_volume': int(df['traffic_volume'].mean()),
+            'median_volume': int(df['traffic_volume'].median()),
+            'std_volume': int(df['traffic_volume'].std()),
+        }
+        
+        # Traffic by hour (average)
+        hourly = df.groupby('hour')['traffic_volume'].mean().round().astype(int).to_dict()
+        stats['hourly_traffic'] = [hourly.get(i, 0) for i in range(24)]
+        
+        # Traffic by day of week (average)
+        daily = df.groupby('dayofweek')['traffic_volume'].mean().round().astype(int).to_dict()
+        stats['daily_traffic'] = [daily.get(i, 0) for i in range(7)]
+        
+        # Traffic by month (average)
+        monthly = df.groupby('month')['traffic_volume'].mean().round().astype(int).to_dict()
+        stats['monthly_traffic'] = [monthly.get(i, 0) for i in range(1, 13)]
+        
+        # Weather distribution
+        weather_counts = df['weather_main'].value_counts().to_dict()
+        stats['weather_distribution'] = weather_counts
+        
+        # Temperature range
+        stats['temp_min'] = round(df['temp'].min() - 273.15, 1)
+        stats['temp_max'] = round(df['temp'].max() - 273.15, 1)
+        
+        return stats
+    except Exception as e:
+        print(f"[ERROR] Failed to load dataset stats: {e}")
+        return None
+
+# Pre-load statistics at startup
+DATASET_STATS = load_dataset_stats()
+if DATASET_STATS:
+    print(f"[OK] Dataset statistics loaded: {DATASET_STATS['total_records']} records")
+
+
+@app.route('/api/stats')
+def get_stats():
+    """
+    API endpoint to get dataset statistics for charts.
+    """
+    if DATASET_STATS:
+        return jsonify(DATASET_STATS)
+    return jsonify({'error': 'Statistics not available'}), 500
+
+
+# =============================================================================
 # Run the Application
 # =============================================================================
 if __name__ == '__main__':

@@ -6,6 +6,7 @@
     <title>TrafficAI - Prediction Intelligente du Trafic</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body class="dark-theme">
     <!-- Animated Background -->
@@ -113,7 +114,12 @@
                 <form method="POST" action="/predict" id="prediction-form">
                     <!-- Time Section -->
                     <div class="form-section">
-                        <h3><span class="section-icon">&#128337;</span> Temporel</h3>
+                        <div class="section-header-row">
+                            <h3><span class="section-icon">&#128337;</span> Temporel</h3>
+                            <button type="button" class="btn-now" id="btnNow" title="Utiliser l'heure actuelle">
+                                <span>&#128340;</span> Maintenant
+                            </button>
+                        </div>
                         
                         <div class="input-row">
                             <div class="input-group">
@@ -315,6 +321,65 @@
             </section>
         </div>
 
+        <!-- Statistics & Charts Section -->
+        <section class="stats-section animate-fade-in delay-2">
+            <h3 class="section-title"><span>&#128202;</span> Analyse du Dataset</h3>
+            
+            <!-- Stats Cards -->
+            <div class="stats-overview" id="statsOverview">
+                <div class="stat-card">
+                    <div class="stat-icon-lg purple">&#128203;</div>
+                    <div class="stat-data">
+                        <span class="stat-number" id="totalRecords">--</span>
+                        <span class="stat-desc">Enregistrements</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon-lg green">&#128200;</div>
+                    <div class="stat-data">
+                        <span class="stat-number" id="avgVolume">--</span>
+                        <span class="stat-desc">Volume Moyen</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon-lg blue">&#128201;</div>
+                    <div class="stat-data">
+                        <span class="stat-number" id="maxVolume">--</span>
+                        <span class="stat-desc">Volume Max</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon-lg orange">&#127777;</div>
+                    <div class="stat-data">
+                        <span class="stat-number" id="tempRange">--</span>
+                        <span class="stat-desc">Plage Temp.</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Charts Grid -->
+            <div class="charts-grid">
+                <div class="chart-card">
+                    <h4><span>&#128337;</span> Trafic par Heure</h4>
+                    <div class="chart-container">
+                        <canvas id="hourlyChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <h4><span>&#128197;</span> Trafic par Jour</h4>
+                    <div class="chart-container">
+                        <canvas id="dailyChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card full-width">
+                    <h4><span>&#128198;</span> Trafic par Mois</h4>
+                    <div class="chart-container">
+                        <canvas id="monthlyChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- Info Section -->
         <section class="info-section animate-fade-in delay-2">
             <h3 class="section-title"><span>&#9889;</span> Propulse par l'Intelligence Artificielle</h3>
@@ -425,6 +490,129 @@
         }, observerOptions);
         
         document.querySelectorAll('.animate-fade-in, .animate-slide-up').forEach(el => observer.observe(el));
+
+        // Auto-fill current time button
+        document.getElementById('btnNow').addEventListener('click', function() {
+            const now = new Date();
+            
+            // Set hour
+            const hourSlider = document.getElementById('hour');
+            hourSlider.value = now.getHours();
+            hourSlider.dispatchEvent(new Event('input'));
+            
+            // Set day of week (JS: 0=Sunday, our app: 0=Monday)
+            const daySelect = document.getElementById('day_of_week');
+            const jsDay = now.getDay();
+            const appDay = jsDay === 0 ? 6 : jsDay - 1;
+            daySelect.value = appDay;
+            
+            // Set month
+            const monthSelect = document.getElementById('month');
+            monthSelect.value = now.getMonth() + 1;
+            
+            // Visual feedback
+            this.classList.add('btn-now-active');
+            setTimeout(() => this.classList.remove('btn-now-active'), 300);
+        });
+
+        // Load and display statistics & charts
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const stats = await response.json();
+                
+                if (stats.error) {
+                    console.error('Stats error:', stats.error);
+                    return;
+                }
+                
+                // Update stat cards
+                document.getElementById('totalRecords').textContent = stats.total_records.toLocaleString();
+                document.getElementById('avgVolume').textContent = stats.mean_volume.toLocaleString();
+                document.getElementById('maxVolume').textContent = stats.max_volume.toLocaleString();
+                document.getElementById('tempRange').textContent = `${stats.temp_min}° - ${stats.temp_max}°`;
+                
+                // Chart colors based on theme
+                const isDark = document.body.classList.contains('dark-theme');
+                const gridColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
+                const textColor = isDark ? '#94a3b8' : '#64748b';
+                
+                const chartOptions = {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: gridColor },
+                            ticks: { color: textColor }
+                        },
+                        y: {
+                            grid: { color: gridColor },
+                            ticks: { color: textColor }
+                        }
+                    }
+                };
+                
+                // Hourly Chart
+                new Chart(document.getElementById('hourlyChart'), {
+                    type: 'line',
+                    data: {
+                        labels: Array.from({length: 24}, (_, i) => `${i}h`),
+                        datasets: [{
+                            data: stats.hourly_traffic,
+                            borderColor: '#8b5cf6',
+                            backgroundColor: 'rgba(139, 92, 246, 0.2)',
+                            fill: true,
+                            tension: 0.4
+                        }]
+                    },
+                    options: chartOptions
+                });
+                
+                // Daily Chart
+                const days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+                new Chart(document.getElementById('dailyChart'), {
+                    type: 'bar',
+                    data: {
+                        labels: days,
+                        datasets: [{
+                            data: stats.daily_traffic,
+                            backgroundColor: [
+                                '#8b5cf6', '#6366f1', '#3b82f6', '#06b6d4',
+                                '#10b981', '#f59e0b', '#ef4444'
+                            ],
+                            borderRadius: 8
+                        }]
+                    },
+                    options: chartOptions
+                });
+                
+                // Monthly Chart
+                const months = ['Jan', 'Fev', 'Mar', 'Avr', 'Mai', 'Jun', 'Jul', 'Aou', 'Sep', 'Oct', 'Nov', 'Dec'];
+                new Chart(document.getElementById('monthlyChart'), {
+                    type: 'bar',
+                    data: {
+                        labels: months,
+                        datasets: [{
+                            data: stats.monthly_traffic,
+                            backgroundColor: 'rgba(59, 130, 246, 0.7)',
+                            borderColor: '#3b82f6',
+                            borderWidth: 2,
+                            borderRadius: 6
+                        }]
+                    },
+                    options: chartOptions
+                });
+                
+            } catch (error) {
+                console.error('Failed to load stats:', error);
+            }
+        }
+        
+        // Load stats on page load
+        loadStats();
     </script>
 </body>
 </html>
